@@ -17,7 +17,21 @@
         .day-header { background: var(--dark); color: white; padding: 12px; font-weight: bold; }
         .chart-container { height: 350px; width: 100%; position: relative; padding-bottom: 10px; }
         .loading { text-align: center; padding: 50px; font-style: italic; color: #666; }
-    .water-panel{background:white;border-radius:12px;padding:15px;margin-bottom:20px;box-shadow:0 4px 12px #0001}.water-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.water-grid strong{font-size:26px;display:block;margin:5px 0}.water-grid small{display:block;color:#666}.water-note{font-size:13px;color:#555;margin-bottom:0}</style>
+    .water-panel{background:white;border-radius:12px;padding:15px;margin-bottom:20px;box-shadow:0 4px 12px #0001}.water-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.water-grid strong{font-size:26px;display:block;margin:5px 0}.water-grid small{display:block;color:#666}.water-note{font-size:13px;color:#555;margin-bottom:0}
+    .water-panel{padding:18px}.water-panel h2{font-size:23px}.water-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.water-grid strong{font-size:26px}
+    .water-chart{height:360px;margin-top:14px;padding-bottom:0}
+    .elevation-settings{border:1px solid #d8e0e2;border-radius:9px;padding:10px 12px;margin-top:12px}
+    .elevation-settings summary{cursor:pointer;font-weight:650;font-size:14px}
+    .elevation-settings form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+    .elevation-settings label{font-size:13px;font-weight:600;display:grid;gap:4px;min-width:0}
+    .elevation-settings input{box-sizing:border-box;width:100%;min-width:0;padding:8px;border:1px solid #bfc9cc;border-radius:6px;font:inherit}
+    .elevation-settings .actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+    .elevation-settings button{font:inherit;font-size:13px;border:1px solid #bdc9cc;border-radius:7px;padding:8px 13px;background:white;color:#2c3e50;cursor:pointer}
+    .elevation-settings button[type="submit"]{background:#294f4b;color:white;border-color:#294f4b}
+    .elevation-status{font-size:12px;color:#586a6f;margin:8px 0 0}
+    .chart-unavailable{font-size:13px;color:#596a70;margin:8px 0 0}
+    @media(max-width:480px){body{padding:8px}.water-panel{padding:12px}.water-grid{grid-template-columns:1fr;gap:10px}.water-chart{height:340px}.chart-container:not(.water-chart){height:315px}.water-panel h2{font-size:21px}.elevation-settings{padding:9px}}
+    </style>
 </head>
 <body>
 
@@ -26,7 +40,7 @@
         <h1>Lafayette 7-Day Master</h1>
         <p>Tap bars for hourly Temp & Weather</p>
     </header>
-    <section class="water-panel"><h2 style="margin:0 0 12px">Actual water levels</h2><div class="water-grid"><div>Lafayette River · Mayflower Rd<strong id="city-water">—</strong><small id="city-water-time">Loading city gauge</small><small>Measured · city datum unverified</small></div><div>Sewells Point · NOAA<strong id="noaa-water">—</strong><small id="noaa-water-time">Loading NOAA gauge</small><small>Measured · NAVD 88</small></div></div><div class="chart-container" style="height:215px;margin-top:14px"><canvas id="observed-chart"></canvas></div><p class="water-note" id="water-note">Sewells Point measured history and Lafayette River predicted tide (estimated NAVD 88). City readings are not plotted on the same scale until their vertical datum is confirmed. <a href="https://data.norfolk.gov/Environment/Tide-Sensors/mgyn-4sni">City data</a> · <a href="https://tidesandcurrents.noaa.gov/waterlevels.html?id=8638610">NOAA gauge</a></p></section><div id="app-output" class="loading">Syncing marine & weather data...</div>
+    <section class="water-panel"><h2 style="margin:0 0 12px">Actual water levels &amp; elevation comparison</h2><div class="water-grid"><div>Lafayette River · Mayflower Rd<strong id="city-water">—</strong><small id="city-water-time">Loading city gauge</small><small>Measured · city datum unverified</small></div><div>Sewells Point · NOAA<strong id="noaa-water">—</strong><small id="noaa-water-time">Loading NOAA gauge</small><small>Measured · NAVD 88</small></div></div><div class="chart-container water-chart"><canvas id="observed-chart" role="img" aria-label="Measured and predicted water levels in NAVD 88 feet with optional private elevation references"></canvas></div><p id="water-chart-status" class="chart-unavailable" role="status" aria-live="polite"></p><details class="elevation-settings" id="elevation-settings"><summary>Home elevation references</summary><form id="elevation-form"><label>Driveway (ft NAVD 88)<input id="driveway-input" type="number" step="0.1" min="-50" max="100" required></label><label>First floor (ft NAVD 88)<input id="floor-input" type="number" step="0.1" min="-50" max="100" required></label><div class="actions"><button type="submit">Save elevations</button><button type="button" id="clear-elevations">Clear</button></div></form><p class="elevation-status" id="elevation-status">Optional; saved in this browser only.</p></details><p class="water-note" id="water-note">Sewells Point measured history and Lafayette River predicted tide (estimated NAVD 88). The city gauge datum is unverified and remains off the chart. Water at your home can differ from Sewells Point; astronomical predictions exclude storm surge. <a href="https://data.norfolk.gov/Environment/Tide-Sensors/mgyn-4sni">City data</a> · <a href="https://tidesandcurrents.noaa.gov/waterlevels.html?id=8638610">NOAA gauge</a></p></section><div id="app-output" class="loading">Syncing marine & weather data...</div>
 </div>
 
 <script>
@@ -75,136 +89,168 @@ const LIVE_WATER = (() => {
   return {get,cityUrl,noaaUrl,cityRows,noaaRows,describe,stamp};
 })();
 
-    let observedChart;
-    async function updateObservations(){
-      const now=Date.now();
-      const day=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
-      const predictionUrl='https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?'+new URLSearchParams({begin_date:day(now-86400000),end_date:day(now+86400000),station:'8638671',product:'predictions',datum:'MLLW',time_zone:'gmt',interval:'h',units:'english',format:'json',application:'lafayette-river-outlook'});
-      const [water,prediction]=await Promise.all([LIVE_WATER.get(now),fetch(predictionUrl).then(r=>{if(!r.ok)throw Error('Prediction unavailable');return r.json();}).catch(()=>null)]);
-      // Local NOAA VDatum estimate (station 8638671): MLLW - 1.755 ft = approx NAVD 88.
-      const predicted=(prediction?.predictions||[]).map(p=>({x:Date.parse(p.t.replace(' ','T')+'Z'),y:p.v==null||String(p.v).trim()===''?NaN:Number(p.v)-1.755})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=now-86400000&&p.x<=now+86400000);
-      for(const kind of ['city','noaa']){const d=LIVE_WATER.describe(water[kind],now,kind);document.getElementById(kind+'-water').textContent=d.value;document.getElementById(kind+'-water-time').textContent=d.detail;}
-      const rows=water.noaa.filter(r=>r.time>=now-24*3600000);
-      if(observedChart)observedChart.destroy();
-      if(typeof Chart==='undefined')return;
-      observedChart=new Chart(document.getElementById('observed-chart'),{type:'line',data:{datasets:[{label:'Sewells Point observed · NAVD 88 ft',data:rows.flatMap((r,i)=>i&&r.time-rows[i-1].time>20*60000?[{x:r.time-1,y:null},{x:r.time,y:r.height}]:[{x:r.time,y:r.height}]),borderColor:'#bd6f37',pointRadius:0,spanGaps:false},{label:'Lafayette predicted · est. NAVD 88 ft',data:predicted,borderColor:'#3498db',borderDash:[5,4],pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{type:'linear',min:now-24*3600000,max:now+86400000,ticks:{maxTicksLimit:6,callback:v=>new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric'}).format(v)}},y:{title:{display:true,text:'ft NAVD 88'}}},plugins:{tooltip:{callbacks:{title:items=>LIVE_WATER.stamp(items[0].parsed.x)}}}}});
-    }
-    updateObservations().catch(()=>{});
-    setInterval(()=>{if(!document.hidden)updateObservations().catch(()=>{});},5*60000);
-    const STATION_ID = '8638671';
-    const LAT = '36.88';
-    const LON = '-76.28';
 
-    const weatherMap = {
-        0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️',
-        51: '🌦️', 53: '🌦️', 55: '🌦️', 61: '🌧️', 63: '🌧️', 65: '🌧️',
-        71: '❄️', 80: '🚿', 95: '⛈️'
-    };
+const ZONE='America/New_York', STATION_ID='8638671', LAT='36.88', LON='-76.28';
+const clock=new Intl.DateTimeFormat('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'});
+const dayFmt=new Intl.DateTimeFormat('en-US',{timeZone:ZONE,weekday:'long',month:'short',day:'numeric'});
+const dayKey=new Intl.DateTimeFormat('en-CA',{timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit'});
+const tickFmt=new Intl.DateTimeFormat('en-US',{timeZone:ZONE,month:'short',day:'numeric',hour:'numeric'});
+const hourFmt=new Intl.DateTimeFormat('en-US',{timeZone:ZONE,hour:'numeric'});
+const day=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
+const $=id=>document.getElementById(id);
+const NAVD_OFFSET=-1.755; // NOAA VDatum station-specific estimate, uncertainty ~0.306 ft.
+const ELEVATION_KEY='lafayette.private-elevations.v1';
+let refs=null,observedChart=null,observedSnapshot=null,observationsBusy=false;
+function validRefs(v){return v&&[v.driveway,v.floor].every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=-50&&x<=100);}
+try{const saved=JSON.parse(localStorage.getItem(ELEVATION_KEY)||'null');if(validRefs(saved))refs=saved;}catch(_){}
+function reflectRefs(){
+ $('driveway-input').value=refs?String(refs.driveway):'';
+ $('floor-input').value=refs?String(refs.floor):'';
+ $('elevation-status').textContent=refs?'Saved on this device only.':'Optional; saved in this browser only.';
+}
+reflectRefs();
+$('elevation-form').addEventListener('submit',e=>{
+ e.preventDefault();const next={driveway:$('driveway-input').valueAsNumber,floor:$('floor-input').valueAsNumber};
+ if(!validRefs(next)){$('elevation-status').textContent='Enter two valid NAVD 88 elevations.';return;}
+ refs=next;
+ try{localStorage.setItem(ELEVATION_KEY,JSON.stringify(refs));reflectRefs();$('elevation-settings').open=false;}
+ catch(_){$('elevation-status').textContent='Shown for this session; browser storage is unavailable.';}
+ renderObserved();
+});
+$('clear-elevations').addEventListener('click',()=>{
+ refs=null;try{localStorage.removeItem(ELEVATION_KEY);}catch(_){}reflectRefs();renderObserved();
+});
+async function json(url){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);
+ try{const r=await fetch(url,{signal:c.signal,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(timer);}
+}
+function tideUrl(start,end,interval){
+ return 'https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?'+new URLSearchParams({begin_date:day(start),end_date:day(end),station:STATION_ID,product:'predictions',datum:'MLLW',time_zone:'gmt',interval,units:'english',format:'json',application:'lafayette-river-outlook'});
+}
+function tideRows(j,offset=0){
+ if(!Array.isArray(j?.predictions))throw Error('NOAA predictions unavailable');
+ const out=j.predictions.map(p=>({x:Date.parse(String(p.t).replace(' ','T')+'Z'),y:p.v==null||String(p.v).trim()===''?NaN:Number(p.v)+offset,type:p.type})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)).sort((a,b)=>a.x-b.x);
+ if(!out.length)throw Error('NOAA predictions empty');return out;
+}
+// All annotations draw on the chart's actual numeric time scale, independent of hourly samples.
+const riverAnnotations={
+ id:'riverAnnotations',
+ afterDatasetsDraw(chart,args,opts){
+  if(!chart.chartArea)return;
+  const {ctx,chartArea:{left,right,top,bottom},scales}=chart;
+  const xScale=scales.x,yScale=scales[opts.yAxis||'y'];
+  if(!xScale||!yScale)return;
+  ctx.save();ctx.font=(right-left<420?'10':'11')+'px sans-serif';ctx.textBaseline='middle';
+  const drawLine=(x1,y1,x2,y2,color,dash)=>{ctx.strokeStyle=color;ctx.lineWidth=1;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);};
+  for(const ref of opts.refs||[]){
+    const py=yScale.getPixelForValue(ref.value);
+    if(py<top||py>bottom)continue;
+    drawLine(left,py,right,py,ref.color,[6,4]);ctx.font='bold 12px sans-serif';
+    const text=ref.label+' ≈ '+ref.value.toFixed(1)+' ft',w=ctx.measureText(text).width;
+    ctx.fillStyle='rgba(255,255,255,.94)';ctx.fillRect(left+4,py-16,w+10,15);
+    ctx.fillStyle=ref.color;ctx.textAlign='left';ctx.fillText(text,left+9,py-8);
+  }
+  const markers=(opts.markers||[]).filter(p=>p.x>=xScale.min&&p.x<=xScale.max&&['H','L'].includes(p.type));
+  const lanes=[-Infinity,-Infinity,-Infinity];ctx.font=(right-left<420?'10':'11')+'px sans-serif';ctx.textAlign='center';
+  for(const p of markers){
+    const px=xScale.getPixelForValue(p.x),label=(p.type==='H'?'↑ ':'↓ ')+clock.format(p.x),color=p.type==='H'?'#8b5b14':'#236c82';
+    const w=ctx.measureText(label).width+8;
+    const center=Math.max(left+w/2,Math.min(right-w/2,px));
+    let lane=lanes.findIndex(v=>center-w/2>=v+3);if(lane<0)lane=lanes.indexOf(Math.min(...lanes));
+    lanes[lane]=center+w/2;const ly=top+9+lane*15;
+    drawLine(px,top,px,bottom,p.type==='H'?'rgba(139,91,20,.45)':'rgba(35,108,130,.45)',[3,4]);
+    ctx.fillStyle='rgba(255,255,255,.94)';ctx.fillRect(center-w/2,ly-7,w,14);ctx.fillStyle=color;ctx.fillText(label,center,ly);
+    const py=yScale.getPixelForValue(p.y);if(py>=top&&py<=bottom){ctx.beginPath();ctx.arc(px,py,3,0,Math.PI*2);ctx.fill();}
+  }
+  if(Number.isFinite(opts.now)&&opts.now>=xScale.min&&opts.now<=xScale.max){
+    const px=xScale.getPixelForValue(opts.now);drawLine(px,top,px,bottom,'rgba(44,62,80,.6)',[2,3]);
+    ctx.fillStyle='rgba(255,255,255,.91)';const cx=Math.max(left+15,Math.min(right-15,px));ctx.fillRect(cx-15,bottom-15,30,15);ctx.fillStyle='#2c3e50';ctx.font='bold 9px sans-serif';ctx.fillText('NOW',cx,bottom-7);
+  }
+  ctx.restore();
+ }
+};
+function renderObserved(){
+ if(!observedSnapshot||typeof Chart==='undefined')return;
+ const {now,predicted,rows,markers}=observedSnapshot;
+ const status=[];if(!predicted.length)status.push('Prediction unavailable');if(!rows.length)status.push('Measured history unavailable');if(!markers.length)status.push('High/low times unavailable');
+ $('water-chart-status').textContent=status.join(' · ');
+ const referenceLines=refs?[{label:'Driveway',value:refs.driveway,color:'#a07636'},{label:'First floor',value:refs.floor,color:'#795342'}]:[];
+ const bounds=[0,...predicted.map(r=>r.y),...rows.map(r=>r.height),...markers.map(r=>r.y),...referenceLines.map(r=>r.value)];
+ const spread=Math.max(2,Math.max(...bounds)-Math.min(...bounds));
+ const min=Math.floor(Math.min(...bounds)-.3),max=Math.ceil(Math.max(...bounds)+Math.max(.6,spread*.2));
+ if(observedChart)observedChart.destroy();
+ observedChart=new Chart($('observed-chart'),{type:'line',plugins:[riverAnnotations],
+  data:{datasets:[
+   {label:'Sewells Point measured · NAVD 88',data:rows.flatMap((r,i)=>i&&r.time-rows[i-1].time>20*60000?[{x:r.time-1,y:null},{x:r.time,y:r.height}]:[{x:r.time,y:r.height}]),borderColor:'#bd6f37',borderWidth:2.5,pointRadius:0,spanGaps:false},
+   {label:'Lafayette predicted · est. NAVD 88',data:predicted.flatMap((r,i)=>i&&r.x-predicted[i-1].x>90*60000?[{x:r.x-1,y:null},r]:[r]),borderColor:'#3498db',borderWidth:2.5,borderDash:[5,4],pointRadius:0,spanGaps:false}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',min:now-24*3600000,max:now+86400000,ticks:{maxTicksLimit:5,callback:v=>tickFmt.format(v)}},y:{min,max,title:{display:true,text:'ft NAVD 88'}}},
+   plugins:{legend:{labels:{boxWidth:22,font:{size:11}}},tooltip:{callbacks:{title:items=>LIVE_WATER.stamp(items[0].parsed.x)}},riverAnnotations:{markers,refs:referenceLines,now}}}});
+}
+async function updateObservations(){
+ if(observationsBusy)return;observationsBusy=true;
+ try{
+ const now=Date.now(),start=now-86400000,end=now+86400000;
+ const [water,prediction,hilo]=await Promise.all([LIVE_WATER.get(now),json(tideUrl(start,end,'h')).then(j=>tideRows(j,NAVD_OFFSET)).catch(()=>[]),json(tideUrl(start,end,'hilo')).then(j=>tideRows(j,NAVD_OFFSET)).catch(()=>[])]);
+ for(const kind of ['city','noaa']){const d=LIVE_WATER.describe(water[kind],now,kind);$(kind+'-water').textContent=d.value;$(kind+'-water-time').textContent=d.detail;}
+ observedSnapshot={now,predicted:prediction.filter(p=>p.x>=start&&p.x<=end),rows:water.noaa.filter(r=>r.time>=start&&r.time<=now),markers:hilo.filter(p=>p.x>=start&&p.x<=end)};
+ if(typeof Chart==='undefined'){$('water-chart-status').textContent='Chart library unavailable.';return;}
+ renderObserved();
+ }finally{observationsBusy=false;}
+}
+updateObservations().catch(()=>{$('water-chart-status').textContent='Water levels unavailable.';});
+setInterval(()=>{if(!document.hidden)updateObservations().catch(()=>{});},5*60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateObservations().catch(()=>{});});
 
-    async function init() {
-        try {
-            const now = new Date();
-            const beginDate = now.toISOString().split('T')[0].replace(/-/g, '');
-
-            // Fetch 7-Day Wind, Temp, and Weather Code
-            const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=wind_speed_10m,temperature_2m,weather_code&wind_speed_unit=mph&temperature_unit=fahrenheit&timezone=auto&forecast_days=7`;
-            const weatherRes = await fetch(weatherUrl);
-            const wData = await weatherRes.json();
-
-            // Fetch 7-Day Tides
-            const tideUrl = `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=${beginDate}&range=168&station=${STATION_ID}&product=predictions&datum=MLLW&time_zone=lst_ldt&interval=h&units=english&format=json`;
-            const tideRes = await fetch(tideUrl);
-            const tData = await tideRes.json();
-
-            renderCharts(wData.hourly, tData.predictions);
-        } catch (err) {
-            document.getElementById('app-output').innerHTML = 'Data Sync Failed.';
-        }
-    }
-
-    function renderCharts(w, t) {
-        const output = document.getElementById('app-output');
-        output.innerHTML = '';
-        
-        const days = {};
-        w.time.forEach((timeStr, i) => {
-            const dObj = new Date(timeStr);
-            const dKey = dObj.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-            if (!days[dKey]) days[dKey] = { times: [], winds: [], tides: [], codes: [], temps: [] };
-            
-            const search = timeStr.replace('T', ' ').substring(0, 13);
-            const tMatch = t.find(item => item.t.startsWith(search));
-
-            days[dKey].times.push(dObj.toLocaleTimeString([], { hour: 'numeric' }));
-            days[dKey].winds.push(Math.round(w.wind_speed_10m[i]));
-            days[dKey].temps.push(Math.round(w.temperature_2m[i]));
-            days[dKey].codes.push(weatherMap[w.weather_code[i]] || '☁️');
-            days[dKey].tides.push(tMatch ? parseFloat(tMatch.v) : null);
-        });
-
-        for (const [dayLabel, data] of Object.entries(days)) {
-            const section = document.createElement('div');
-            section.className = 'day-section';
-            const chartId = `chart-${dayLabel.replace(/[^a-z0-9]/gi, '')}`;
-            section.innerHTML = `<div class="day-header">${dayLabel}</div><div class="chart-container"><canvas id="${chartId}"></canvas></div>`;
-            output.appendChild(section);
-
-            const windColors = data.winds.map(s => s <= 4 ? '#2ecc71' : (s <= 8 ? '#f1c40f' : '#e74c3c'));
-
-            new Chart(document.getElementById(chartId), {
-                type: 'bar',
-                data: {
-                    labels: data.times,
-                    datasets: [
-                        {
-                            label: 'Predicted tide (ft MLLW)',
-                            data: data.tides,
-                            type: 'line',
-                            borderColor: '#3498db',
-                            backgroundColor: 'rgba(52, 152, 219, 0.3)',
-                            fill: true,
-                            tension: 0.4,
-                            yAxisID: 'yTide',
-                            pointRadius: 0
-                        },
-                        {
-                            label: 'Wind (mph)',
-                            data: data.winds,
-                            backgroundColor: windColors,
-                            yAxisID: 'yWind',
-                            barPercentage: 0.8
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        x: { grid: { display: false }, ticks: { font: { size: 9 } } },
-                        yTide: { type: 'linear', position: 'left', suggestedMin: -1, suggestedMax: 4, title: { display: true, text: 'Predicted tide (ft MLLW)' } },
-                        yWind: { type: 'linear', position: 'right', min: 0, max: 20, grid: { display: false }, title: { display: true, text: 'Wind' } }
-                    },
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            mode: 'index',
-                            intersect: false,
-                            backgroundColor: 'rgba(44, 62, 80, 0.9)',
-                            callbacks: {
-                                title: (items) => `${items[0].label} Forecast`,
-                                label: (ctx) => ` ${ctx.dataset.label}: ${ctx.formattedValue}${ctx.datasetIndex === 0 ? 'ft' : 'mph'}`,
-                                footer: (items) => {
-                                    const i = items[0].dataIndex;
-                                    return `Temp: ${data.temps[i]}°F\nSky: ${data.codes[i]}`;
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        }
-    }
-    init();
+const weatherMap={0:'☀️',1:'🌤️',2:'⛅',3:'☁️',45:'🌫️',48:'🌫️',51:'🌦️',53:'🌦️',55:'🌦️',61:'🌧️',63:'🌧️',65:'🌧️',71:'❄️',80:'🚿',95:'⛈️'};
+let forecastCharts=[];
+async function init(){
+ try{
+  const now=Date.now(),start=now-86400000,end=now+8*86400000;
+  const weatherUrl='https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:LAT,longitude:LON,hourly:'wind_speed_10m,temperature_2m,weather_code',wind_speed_unit:'mph',temperature_unit:'fahrenheit',timezone:ZONE,timeformat:'unixtime',forecast_days:'7'});
+  const [w,t,extremes]=await Promise.all([json(weatherUrl),json(tideUrl(start,end,'h')).then(j=>tideRows(j)).catch(()=>[]),json(tideUrl(start,end,'hilo')).then(j=>tideRows(j)).catch(()=>[])]);
+  if(typeof Chart==='undefined')throw Error('Chart library unavailable');
+  renderCharts(w.hourly,t,extremes);
+ }catch(err){$('app-output').textContent='Data Sync Failed.';}
+}
+function renderCharts(w,t,extremes){
+ if(!Array.isArray(w?.time)||!w.time.length)throw Error('Weather data missing');
+ const output=$('app-output');output.replaceChildren();output.classList.remove('loading');forecastCharts.forEach(c=>c.destroy());forecastCharts=[];
+ const days=new Map(),tides=new Map(t.map(p=>[p.x,p.y]));
+ const today=dayKey.format(Date.now());
+ w.time.forEach((time,i)=>{
+  const x=Number(time)*1000;if(!Number.isFinite(x))return;
+  const key=dayKey.format(x);if(key<today)return;
+  if(!days.has(key)&&days.size>=7)return;
+  if(!days.has(key))days.set(key,{times:[],winds:[],tides:[],temps:[],codes:[]});
+  const d=days.get(key);d.times.push(x);
+  const wind=w.wind_speed_10m?.[i];d.winds.push({x,y:typeof wind==='number'&&Number.isFinite(wind)&&wind>=0?wind:null});
+  d.tides.push({x,y:tides.get(x)??null});
+  const temp=w.temperature_2m?.[i];d.temps.push(typeof temp==='number'&&Number.isFinite(temp)?Math.round(temp):null);d.codes.push(weatherMap[w.weather_code?.[i]]||'—');
+ });
+ for(const data of days.values()){
+  const first=data.times[0],last=data.times.at(-1),min=first-1800000,max=last+3600000;
+  const section=document.createElement('section');section.className='day-section';
+  const head=document.createElement('div');head.className='day-header';head.textContent=dayFmt.format(first);
+  const wrap=document.createElement('div');wrap.className='chart-container';
+  const canvas=document.createElement('canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label',dayFmt.format(first)+' wind and predicted tide with high and low tide times');wrap.append(canvas);section.append(head,wrap);output.append(section);
+  const markers=extremes.filter(p=>p.x>=first&&p.x<last+3600000);
+  const windColors=data.winds.map(p=>p.y===null?'transparent':p.y<=4?'#2ecc71':p.y<=8?'#f1c40f':'#e74c3c');
+  const windMax=Math.max(20,Math.ceil(Math.max(0,...data.winds.map(p=>p.y??0))/5)*5);
+  const chart=new Chart(canvas,{type:'bar',plugins:[riverAnnotations],data:{datasets:[
+    {label:'Predicted tide (ft MLLW)',data:data.tides,type:'line',borderColor:'#3498db',backgroundColor:'rgba(52,152,219,.25)',fill:true,tension:.3,yAxisID:'yTide',pointRadius:0,spanGaps:false,order:0},
+    {label:'Wind (mph)',data:data.winds,backgroundColor:windColors,yAxisID:'yWind',barPercentage:.78,order:1}]},
+   options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',min,max,grid:{display:false},ticks:{maxTicksLimit:10,callback:v=>hourFmt.format(v),font:{size:10}}},
+    yTide:{type:'linear',position:'left',suggestedMin:-1,suggestedMax:Math.max(4,...markers.map(p=>p.y+.4)),title:{display:true,text:'Predicted tide (ft MLLW)'}},
+    yWind:{type:'linear',position:'right',min:0,max:windMax,grid:{display:false},title:{display:true,text:'Wind (mph)'}}},
+   plugins:{legend:{display:false},riverAnnotations:{markers,yAxis:'yTide',now:Date.now()},
+    tooltip:{mode:'nearest',axis:'x',intersect:false,callbacks:{title:items=>clock.format(items[0].parsed.x)+' Forecast',
+      label:ctx=>ctx.dataset.label+': '+ctx.formattedValue,
+      footer:items=>{const i=data.times.indexOf(items[0].parsed.x);return i<0?'':'Temp: '+(data.temps[i]===null?'—':data.temps[i]+'°F')+'\nSky: '+data.codes[i];}}}}}});
+  forecastCharts.push(chart);
+ }
+ if(!t.length||!extremes.length){const p=document.createElement('p');p.className='chart-unavailable';p.textContent=!t.length?'Tide forecast unavailable; wind shown.':'High/low times unavailable.';output.prepend(p);}
+}
+init();
 </script>
 </body>
 </html>
