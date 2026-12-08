@@ -19,18 +19,9 @@
         .loading { text-align: center; padding: 50px; font-style: italic; color: #666; }
     .water-panel{background:white;border-radius:12px;padding:15px;margin-bottom:20px;box-shadow:0 4px 12px #0001}.water-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.water-grid strong{font-size:26px;display:block;margin:5px 0}.water-grid small{display:block;color:#666}.water-note{font-size:13px;color:#555;margin-bottom:0}
     .water-panel{padding:18px}.water-panel h2{font-size:23px}.water-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.water-grid strong{font-size:26px}
-    .water-chart{height:360px;margin-top:14px;padding-bottom:0}
-    .elevation-settings{border:1px solid #d8e0e2;border-radius:9px;padding:10px 12px;margin-top:12px}
-    .elevation-settings summary{cursor:pointer;font-weight:650;font-size:14px}
-    .elevation-settings form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
-    .elevation-settings label{font-size:13px;font-weight:600;display:grid;gap:4px;min-width:0}
-    .elevation-settings input{box-sizing:border-box;width:100%;min-width:0;padding:8px;border:1px solid #bfc9cc;border-radius:6px;font:inherit}
-    .elevation-settings .actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
-    .elevation-settings button{font:inherit;font-size:13px;border:1px solid #bdc9cc;border-radius:7px;padding:8px 13px;background:white;color:#2c3e50;cursor:pointer}
-    .elevation-settings button[type="submit"]{background:#294f4b;color:white;border-color:#294f4b}
-    .elevation-status{font-size:12px;color:#586a6f;margin:8px 0 0}
+    .water-chart{height:420px;margin-top:14px;padding-bottom:0}
     .chart-unavailable{font-size:13px;color:#596a70;margin:8px 0 0}
-    @media(max-width:480px){body{padding:8px}.water-panel{padding:12px}.water-grid{grid-template-columns:1fr;gap:10px}.water-chart{height:340px}.chart-container:not(.water-chart){height:315px}.water-panel h2{font-size:21px}.elevation-settings{padding:9px}}
+    @media(max-width:480px){body{padding:8px}.water-panel{padding:12px}.water-grid{grid-template-columns:1fr;gap:10px}.water-chart{height:390px}.chart-container:not(.water-chart){height:315px}.water-panel h2{font-size:21px}}
     </style>
 </head>
 <body>
@@ -40,7 +31,7 @@
         <h1>Lafayette 7-Day Master</h1>
         <p>Tap bars for hourly Temp & Weather</p>
     </header>
-    <section class="water-panel"><h2 style="margin:0 0 12px">Actual water levels &amp; elevation comparison</h2><div class="water-grid"><div>Lafayette River · Mayflower Rd<strong id="city-water">—</strong><small id="city-water-time">Loading city gauge</small><small>Measured · city datum unverified</small></div><div>Sewells Point · NOAA<strong id="noaa-water">—</strong><small id="noaa-water-time">Loading NOAA gauge</small><small>Measured · NAVD 88</small></div></div><div class="chart-container water-chart"><canvas id="observed-chart" role="img" aria-label="Measured and predicted water levels in NAVD 88 feet with optional private elevation references"></canvas></div><p id="water-chart-status" class="chart-unavailable" role="status" aria-live="polite"></p><details class="elevation-settings" id="elevation-settings"><summary>Home elevation references</summary><form id="elevation-form"><label>Driveway (ft NAVD 88)<input id="driveway-input" type="number" step="0.1" min="-50" max="100" required></label><label>First floor (ft NAVD 88)<input id="floor-input" type="number" step="0.1" min="-50" max="100" required></label><div class="actions"><button type="submit">Save elevations</button><button type="button" id="clear-elevations">Clear</button></div></form><p class="elevation-status" id="elevation-status">Optional; saved in this browser only.</p></details><p class="water-note" id="water-note">Sewells Point measured history and Lafayette River predicted tide (estimated NAVD 88). The city gauge datum is unverified and remains off the chart. Water at your home can differ from Sewells Point; astronomical predictions exclude storm surge. <a href="https://data.norfolk.gov/Environment/Tide-Sensors/mgyn-4sni">City data</a> · <a href="https://tidesandcurrents.noaa.gov/waterlevels.html?id=8638610">NOAA gauge</a></p></section><div id="app-output" class="loading">Syncing marine & weather data...</div>
+    <section class="water-panel"><h2 style="margin:0 0 12px">Actual water levels &amp; elevation comparison</h2><div class="water-grid"><div>Lafayette River · Mayflower Rd<strong id="city-water">—</strong><small id="city-water-time">Loading city gauge</small><small>Measured · city datum unverified</small></div><div>Sewells Point · NOAA<strong id="noaa-water">—</strong><small id="noaa-water-time">Loading NOAA gauge</small><small>Measured · NAVD 88</small></div></div><div class="chart-container water-chart"><canvas id="observed-chart" role="img" aria-label="Measured and predicted water levels in NAVD 88 feet with approximate driveway (5.9 ft) and first floor (9.5 ft) elevation references"></canvas></div><p id="water-chart-status" class="chart-unavailable" role="status" aria-live="polite"></p><p class="water-note" id="water-note">Sewells Point measured history and Lafayette River predicted tide (estimated NAVD 88). The city gauge datum is unverified and remains off the chart. Water at your home can differ from Sewells Point; astronomical predictions exclude storm surge. <a href="https://data.norfolk.gov/Environment/Tide-Sensors/mgyn-4sni">City data</a> · <a href="https://tidesandcurrents.noaa.gov/waterlevels.html?id=8638610">NOAA gauge</a></p></section><div id="app-output" class="loading">Syncing marine & weather data...</div>
 </div>
 
 <script>
@@ -99,27 +90,12 @@ const hourFmt=new Intl.DateTimeFormat('en-US',{timeZone:ZONE,hour:'numeric'});
 const day=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
 const $=id=>document.getElementById(id);
 const NAVD_OFFSET=-1.755; // NOAA VDatum station-specific estimate, uncertainty ~0.306 ft.
-const ELEVATION_KEY='lafayette.private-elevations.v1';
-let refs=null,observedChart=null,observedSnapshot=null,observationsBusy=false;
-function validRefs(v){return v&&[v.driveway,v.floor].every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=-50&&x<=100);}
-try{const saved=JSON.parse(localStorage.getItem(ELEVATION_KEY)||'null');if(validRefs(saved))refs=saved;}catch(_){}
-function reflectRefs(){
- $('driveway-input').value=refs?String(refs.driveway):'';
- $('floor-input').value=refs?String(refs.floor):'';
- $('elevation-status').textContent=refs?'Saved on this device only.':'Optional; saved in this browser only.';
-}
-reflectRefs();
-$('elevation-form').addEventListener('submit',e=>{
- e.preventDefault();const next={driveway:$('driveway-input').valueAsNumber,floor:$('floor-input').valueAsNumber};
- if(!validRefs(next)){$('elevation-status').textContent='Enter two valid NAVD 88 elevations.';return;}
- refs=next;
- try{localStorage.setItem(ELEVATION_KEY,JSON.stringify(refs));reflectRefs();$('elevation-settings').open=false;}
- catch(_){$('elevation-status').textContent='Shown for this session; browser storage is unavailable.';}
- renderObserved();
-});
-$('clear-elevations').addEventListener('click',()=>{
- refs=null;try{localStorage.removeItem(ELEVATION_KEY);}catch(_){}reflectRefs();renderObserved();
-});
+// Approximate reference elevations, in feet NAVD 88, shared by all viewers.
+const HOME_ELEVATIONS=Object.freeze([
+ {label:'Driveway',value:5.9,color:'#a07636'},
+ {label:'First floor',value:9.5,color:'#795342'}
+]);
+let observedChart=null,observedSnapshot=null,observationsBusy=false;
 async function json(url){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);
  try{const r=await fetch(url,{signal:c.signal,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(timer);}
@@ -174,7 +150,7 @@ function renderObserved(){
  const {now,predicted,rows,markers}=observedSnapshot;
  const status=[];if(!predicted.length)status.push('Prediction unavailable');if(!rows.length)status.push('Measured history unavailable');if(!markers.length)status.push('High/low times unavailable');
  $('water-chart-status').textContent=status.join(' · ');
- const referenceLines=refs?[{label:'Driveway',value:refs.driveway,color:'#a07636'},{label:'First floor',value:refs.floor,color:'#795342'}]:[];
+ const referenceLines=HOME_ELEVATIONS;
  const bounds=[0,...predicted.map(r=>r.y),...rows.map(r=>r.height),...markers.map(r=>r.y),...referenceLines.map(r=>r.value)];
  const spread=Math.max(2,Math.max(...bounds)-Math.min(...bounds));
  const min=Math.floor(Math.min(...bounds)-.3),max=Math.ceil(Math.max(...bounds)+Math.max(.6,spread*.2));
