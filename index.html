@@ -17,7 +17,7 @@
         .day-header { background: var(--dark); color: white; padding: 12px; font-weight: bold; }
         .chart-container { height: 350px; width: 100%; position: relative; padding-bottom: 10px; }
         .loading { text-align: center; padding: 50px; font-style: italic; color: #666; }
-    </style>
+    .water-panel{background:white;border-radius:12px;padding:15px;margin-bottom:20px;box-shadow:0 4px 12px #0001}.water-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.water-grid strong{font-size:26px;display:block;margin:5px 0}.water-grid small{display:block;color:#666}.water-note{font-size:13px;color:#555;margin-bottom:0}</style>
 </head>
 <body>
 
@@ -26,10 +26,71 @@
         <h1>Lafayette 7-Day Master</h1>
         <p>Tap bars for hourly Temp & Weather</p>
     </header>
-    <div id="app-output" class="loading">Syncing marine & weather data...</div>
+    <section class="water-panel"><h2 style="margin:0 0 12px">Actual water levels</h2><div class="water-grid"><div>Lafayette River · Mayflower Rd<strong id="city-water">—</strong><small id="city-water-time">Loading city gauge</small><small>Measured · city datum unverified</small></div><div>Sewells Point · NOAA<strong id="noaa-water">—</strong><small id="noaa-water-time">Loading NOAA gauge</small><small>Measured · NAVD 88</small></div></div><div class="chart-container" style="height:215px;margin-top:14px"><canvas id="observed-chart"></canvas></div><p class="water-note" id="water-note">Sewells Point measured history and Lafayette River predicted tide (estimated NAVD 88). City readings are not plotted on the same scale until their vertical datum is confirmed. <a href="https://data.norfolk.gov/Environment/Tide-Sensors/mgyn-4sni">City data</a> · <a href="https://tidesandcurrents.noaa.gov/waterlevels.html?id=8638610">NOAA gauge</a></p></section><div id="app-output" class="loading">Syncing marine & weather data...</div>
 </div>
 
 <script>
+// Public data only. Keep local raw measurements separate until the city confirms its datum.
+const LIVE_WATER = (() => {
+  const citySource='https://data.norfolk.gov/resource/mgyn-4sni.json';
+  const noaaSource='https://api.tidesandcurrents.noaa.gov/api/prod/datagetter';
+  const number=v=>v==null||String(v).trim()===''?NaN:Number(v);
+  const clean=(rows,now)=>rows.filter(r=>Number.isFinite(r.time)&&Number.isFinite(r.height)&&r.time<=now+60000&&r.time>=now-48*3600000).sort((a,b)=>a.time-b.time);
+  function cityUrl(now) {
+    const since=Math.floor((now-48*3600000)/1000);
+    return citySource+'?'+new URLSearchParams({'$select':'timestamp,localtime,lafayette_river','$where':`timestamp >= ${since} AND lafayette_river IS NOT NULL`,'$order':'timestamp DESC','$limit':'1000'});
+  }
+  function noaaUrl(now) {
+    const start=new Date(now-48*3600000).toISOString().slice(0,10).replace(/-/g,'');
+    const end=new Date(now).toISOString().slice(0,10).replace(/-/g,'');
+    return noaaSource+'?'+new URLSearchParams({begin_date:start,end_date:end,station:'8638610',product:'water_level',datum:'NAVD',time_zone:'gmt',units:'english',format:'json',application:'lafayette-river-outlook'});
+  }
+  function cityRows(j,now) {
+    if(!Array.isArray(j))throw Error('City data unavailable');
+    const rows=clean(j.map(r=>{let time=number(r.timestamp);if(time<1e12)time*=1000;return {time,height:number(r.lafayette_river)};}),now);
+    if(!rows.length)throw Error('No recent Lafayette River readings');
+    return rows;
+  }
+  function noaaRows(j,now) {
+    if(!Array.isArray(j.data))throw Error('NOAA observations unavailable');
+    const rows=clean(j.data.map(r=>({time:Date.parse(String(r.t).replace(' ','T')+'Z'),height:number(r.v)})),now);
+    if(!rows.length)throw Error('No recent Sewells Point readings');
+    return rows;
+  }
+  async function json(url) {
+    const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);
+    try{const r=await fetch(url,{signal:c.signal,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(timer);}
+  }
+  async function get(now=Date.now()) {
+    const [city,noaa]=await Promise.allSettled([json(cityUrl(now)).then(j=>cityRows(j,now)),json(noaaUrl(now)).then(j=>noaaRows(j,now))]);
+    return {city:city.status==='fulfilled'?city.value:[],noaa:noaa.status==='fulfilled'?noaa.value:[]};
+  }
+  const stamp=t=>new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(t);
+  function describe(rows,now,kind) {
+    if(!rows.length)return {value:'—',detail:'No recent readings available'};
+    const r=rows.at(-1),age=Math.max(0,(now-r.time)/60000);
+    const stale=age>(kind==='city'?90:30);
+    return {value:r.height.toFixed(2)+' ft',detail:(stale?'Delayed / stale · ':'')+stamp(r.time),stale};
+  }
+  return {get,cityUrl,noaaUrl,cityRows,noaaRows,describe,stamp};
+})();
+
+    let observedChart;
+    async function updateObservations(){
+      const now=Date.now();
+      const day=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
+      const predictionUrl='https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?'+new URLSearchParams({begin_date:day(now-86400000),end_date:day(now+86400000),station:'8638671',product:'predictions',datum:'MLLW',time_zone:'gmt',interval:'h',units:'english',format:'json',application:'lafayette-river-outlook'});
+      const [water,prediction]=await Promise.all([LIVE_WATER.get(now),fetch(predictionUrl).then(r=>{if(!r.ok)throw Error('Prediction unavailable');return r.json();}).catch(()=>null)]);
+      // Local NOAA VDatum estimate (station 8638671): MLLW - 1.755 ft = approx NAVD 88.
+      const predicted=(prediction?.predictions||[]).map(p=>({x:Date.parse(p.t.replace(' ','T')+'Z'),y:p.v==null||String(p.v).trim()===''?NaN:Number(p.v)-1.755})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=now-86400000&&p.x<=now+86400000);
+      for(const kind of ['city','noaa']){const d=LIVE_WATER.describe(water[kind],now,kind);document.getElementById(kind+'-water').textContent=d.value;document.getElementById(kind+'-water-time').textContent=d.detail;}
+      const rows=water.noaa.filter(r=>r.time>=now-24*3600000);
+      if(observedChart)observedChart.destroy();
+      if(typeof Chart==='undefined')return;
+      observedChart=new Chart(document.getElementById('observed-chart'),{type:'line',data:{datasets:[{label:'Sewells Point observed · NAVD 88 ft',data:rows.flatMap((r,i)=>i&&r.time-rows[i-1].time>20*60000?[{x:r.time-1,y:null},{x:r.time,y:r.height}]:[{x:r.time,y:r.height}]),borderColor:'#bd6f37',pointRadius:0,spanGaps:false},{label:'Lafayette predicted · est. NAVD 88 ft',data:predicted,borderColor:'#3498db',borderDash:[5,4],pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{type:'linear',min:now-24*3600000,max:now+86400000,ticks:{maxTicksLimit:6,callback:v=>new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric'}).format(v)}},y:{title:{display:true,text:'ft NAVD 88'}}},plugins:{tooltip:{callbacks:{title:items=>LIVE_WATER.stamp(items[0].parsed.x)}}}}});
+    }
+    updateObservations().catch(()=>{});
+    setInterval(()=>{if(!document.hidden)updateObservations().catch(()=>{});},5*60000);
     const STATION_ID = '8638671';
     const LAT = '36.88';
     const LON = '-76.28';
@@ -96,7 +157,7 @@
                     labels: data.times,
                     datasets: [
                         {
-                            label: 'Tide (ft)',
+                            label: 'Predicted tide (ft MLLW)',
                             data: data.tides,
                             type: 'line',
                             borderColor: '#3498db',
@@ -120,7 +181,7 @@
                     maintainAspectRatio: false,
                     scales: {
                         x: { grid: { display: false }, ticks: { font: { size: 9 } } },
-                        yTide: { type: 'linear', position: 'left', min: -1, max: 4, title: { display: true, text: 'Tide' } },
+                        yTide: { type: 'linear', position: 'left', suggestedMin: -1, suggestedMax: 4, title: { display: true, text: 'Predicted tide (ft MLLW)' } },
                         yWind: { type: 'linear', position: 'right', min: 0, max: 20, grid: { display: false }, title: { display: true, text: 'Wind' } }
                     },
                     plugins: {
