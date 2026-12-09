@@ -18,7 +18,7 @@
         .chart-container { height: 350px; width: 100%; position: relative; padding-bottom: 10px; }
         .loading { text-align: center; padding: 50px; font-style: italic; color: #666; }
     .water-panel{background:white;border-radius:12px;padding:15px;margin-bottom:20px;box-shadow:0 4px 12px #0001}.water-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.water-grid strong{font-size:26px;display:block;margin:5px 0}.water-grid small{display:block;color:#666}.water-note{font-size:13px;color:#555;margin-bottom:0}
-    .water-panel{padding:18px}.water-panel h2{font-size:23px}.water-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.water-grid strong{font-size:26px}
+    .water-panel{padding:18px}.water-panel h2{font-size:23px}.water-grid{grid-template-columns:1fr}.water-grid strong{font-size:32px;color:#a6592c}
     .water-chart{height:420px;margin-top:14px;padding-bottom:0}
     .chart-unavailable{font-size:13px;color:#596a70;margin:8px 0 0}
     @media(max-width:480px){body{padding:8px}.water-panel{padding:12px}.water-grid{grid-template-columns:1fr;gap:10px}.water-chart{height:390px}.chart-container:not(.water-chart){height:315px}.water-panel h2{font-size:21px}}
@@ -31,11 +31,11 @@
         <h1>Lafayette 7-Day Master</h1>
         <p>Tap bars for hourly Temp & Weather</p>
     </header>
-    <section class="water-panel"><h2 style="margin:0 0 12px">Actual water levels &amp; elevation comparison</h2><div class="water-grid"><div>Lafayette River · Mayflower Rd<strong id="city-water">—</strong><small id="city-water-time">Loading city gauge</small><small>Measured · city datum unverified</small></div><div>Sewells Point · NOAA<strong id="noaa-water">—</strong><small id="noaa-water-time">Loading NOAA gauge</small><small>Measured · NAVD 88</small></div></div><div class="chart-container water-chart"><canvas id="observed-chart" role="img" aria-label="Measured and predicted water levels in NAVD 88 feet with approximate driveway (5.9 ft) and first floor (9.5 ft) elevation references"></canvas></div><p id="water-chart-status" class="chart-unavailable" role="status" aria-live="polite"></p><p class="water-note" id="water-note">Sewells Point measured history and Lafayette River predicted tide (estimated NAVD 88). The city gauge datum is unverified and remains off the chart. Water at your home can differ from Sewells Point; astronomical predictions exclude storm surge. <a href="https://data.norfolk.gov/Environment/Tide-Sensors/mgyn-4sni">City data</a> · <a href="https://tidesandcurrents.noaa.gov/waterlevels.html?id=8638610">NOAA gauge</a></p></section><div id="app-output" class="loading">Syncing marine & weather data...</div>
+    <section class="water-panel"><h2 style="margin:0 0 12px">Actual water levels &amp; elevation comparison</h2><div class="water-grid"><div>Latest measured water level · Sewells Point / NOAA<strong id="noaa-water">—</strong><small id="noaa-water-time">Loading NOAA gauge</small><small>Measured · NAVD 88</small></div></div><div class="chart-container water-chart"><canvas id="observed-chart" role="img" aria-label="Measured and predicted water levels in NAVD 88 feet with approximate driveway (5.9 ft) and first floor (9.5 ft) elevation references"></canvas></div><p id="water-chart-status" class="chart-unavailable" role="status" aria-live="polite"></p><p class="water-note" id="water-note"><a href="https://data.norfolk.gov/Environment/Tide-Sensors/mgyn-4sni">City data</a> · <a href="https://tidesandcurrents.noaa.gov/waterlevels.html?id=8638610">NOAA gauge</a></p></section><div id="app-output" class="loading">Syncing marine & weather data...</div>
 </div>
 
 <script>
-// Public data only. Keep local raw measurements separate until the city confirms its datum.
+// Norfolk Open Data confirmed Mayflower Rd gauge is NAVD 88; published data is delayed.
 const LIVE_WATER = (() => {
   const citySource='https://data.norfolk.gov/resource/mgyn-4sni.json';
   const noaaSource='https://api.tidesandcurrents.noaa.gov/api/prod/datagetter';
@@ -95,7 +95,7 @@ const HOME_ELEVATIONS=Object.freeze([
  {label:'Driveway',value:5.9,color:'#a07636'},
  {label:'First floor',value:9.5,color:'#795342'}
 ]);
-let observedChart=null,observedSnapshot=null,observationsBusy=false;
+let observedChart=null,observedSnapshot=null,observationsBusy=false,showCityHistory=false;
 async function json(url){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);
  try{const r=await fetch(url,{signal:c.signal,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(timer);}
@@ -117,7 +117,7 @@ const riverAnnotations={
   const xScale=scales.x,yScale=scales[opts.yAxis||'y'];
   if(!xScale||!yScale)return;
   ctx.save();ctx.font=(right-left<420?'10':'11')+'px sans-serif';ctx.textBaseline='middle';
-  const drawLine=(x1,y1,x2,y2,color,dash)=>{ctx.strokeStyle=color;ctx.lineWidth=1;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);};
+  const drawLine=(x1,y1,x2,y2,color,dash,width=1)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);};
   for(const ref of opts.refs||[]){
     const py=yScale.getPixelForValue(ref.value);
     if(py<top||py>bottom)continue;
@@ -139,36 +139,40 @@ const riverAnnotations={
     const py=yScale.getPixelForValue(p.y);if(py>=top&&py<=bottom){ctx.beginPath();ctx.arc(px,py,3,0,Math.PI*2);ctx.fill();}
   }
   if(Number.isFinite(opts.now)&&opts.now>=xScale.min&&opts.now<=xScale.max){
-    const px=xScale.getPixelForValue(opts.now);drawLine(px,top,px,bottom,'rgba(44,62,80,.6)',[2,3]);
-    ctx.fillStyle='rgba(255,255,255,.91)';const cx=Math.max(left+15,Math.min(right-15,px));ctx.fillRect(cx-15,bottom-15,30,15);ctx.fillStyle='#2c3e50';ctx.font='bold 9px sans-serif';ctx.fillText('NOW',cx,bottom-7);
+    const px=xScale.getPixelForValue(opts.now);drawLine(px,top,px,bottom,'#b94f50',[],2);
+    ctx.fillStyle='rgba(255,255,255,.91)';const cx=Math.max(left+15,Math.min(right-15,px));ctx.fillRect(cx-15,bottom-15,30,15);ctx.fillStyle='#b94f50';ctx.font='bold 9px sans-serif';ctx.fillText('NOW',cx,bottom-7);
   }
   ctx.restore();
  }
 };
 function renderObserved(){
  if(!observedSnapshot||typeof Chart==='undefined')return;
- const {now,predicted,rows,markers}=observedSnapshot;
- const status=[];if(!predicted.length)status.push('Prediction unavailable');if(!rows.length)status.push('Measured history unavailable');if(!markers.length)status.push('High/low times unavailable');
+ const {now}=observedSnapshot;
+ const start=now-(showCityHistory?48:24)*3600000;
+ const predicted=observedSnapshot.predicted.filter(r=>r.x>=start),rows=observedSnapshot.rows.filter(r=>r.time>=start),markers=observedSnapshot.markers.filter(r=>r.x>=start);
+ const city=(observedSnapshot.city||[]).filter(r=>r.time>=start&&r.time<=now);
+ const status=[];if(!predicted.length)status.push('Prediction unavailable');if(!rows.length)status.push('Measured history unavailable');if(!markers.length)status.push('High/low times unavailable');if(showCityHistory&&!city.length)status.push('Lafayette measured history unavailable');
  $('water-chart-status').textContent=status.join(' · ');
  const referenceLines=HOME_ELEVATIONS;
- const bounds=[0,...predicted.map(r=>r.y),...rows.map(r=>r.height),...markers.map(r=>r.y),...referenceLines.map(r=>r.value)];
+ const bounds=[0,...predicted.map(r=>r.y),...rows.map(r=>r.height),...markers.map(r=>r.y),...referenceLines.map(r=>r.value),...(showCityHistory?city.map(r=>r.height):[])];
  const spread=Math.max(2,Math.max(...bounds)-Math.min(...bounds));
  const min=Math.floor(Math.min(...bounds)-.3),max=Math.ceil(Math.max(...bounds)+Math.max(.6,spread*.2));
  if(observedChart)observedChart.destroy();
  observedChart=new Chart($('observed-chart'),{type:'line',plugins:[riverAnnotations],
   data:{datasets:[
    {label:'Sewells Point measured · NAVD 88',data:rows.flatMap((r,i)=>i&&r.time-rows[i-1].time>20*60000?[{x:r.time-1,y:null},{x:r.time,y:r.height}]:[{x:r.time,y:r.height}]),borderColor:'#bd6f37',borderWidth:2.5,pointRadius:0,spanGaps:false},
-   {label:'Lafayette predicted · est. NAVD 88',data:predicted.flatMap((r,i)=>i&&r.x-predicted[i-1].x>90*60000?[{x:r.x-1,y:null},r]:[r]),borderColor:'#3498db',borderWidth:2.5,borderDash:[5,4],pointRadius:0,spanGaps:false}]},
-  options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',min:now-24*3600000,max:now+86400000,ticks:{maxTicksLimit:5,callback:v=>tickFmt.format(v)}},y:{min,max,title:{display:true,text:'ft NAVD 88'}}},
-   plugins:{legend:{labels:{boxWidth:22,font:{size:11}}},tooltip:{callbacks:{title:items=>LIVE_WATER.stamp(items[0].parsed.x)}},riverAnnotations:{markers,refs:referenceLines,now}}}});
+   {label:'Lafayette predicted · est. NAVD 88',data:predicted.flatMap((r,i)=>i&&r.x-predicted[i-1].x>90*60000?[{x:r.x-1,y:null},r]:[r]),borderColor:'#3498db',borderWidth:2.5,borderDash:[5,4],pointRadius:0,spanGaps:false},
+   {label:'Lafayette measured (delayed) · NAVD 88',data:city.flatMap((r,i)=>i&&r.time-city[i-1].time>30*60000?[{x:r.time-1,y:null},{x:r.time,y:r.height}]:[{x:r.time,y:r.height}]),borderColor:'#57977b',borderWidth:2.5,pointRadius:1.5,spanGaps:false,hidden:!showCityHistory}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',min:start,max:now+86400000,ticks:{maxTicksLimit:5,callback:v=>tickFmt.format(v)}},y:{min,max,title:{display:true,text:'ft NAVD 88'}}},
+   plugins:{legend:{labels:{boxWidth:22,font:{size:11}},onClick(e,item,legend){if(item.datasetIndex===2){showCityHistory=!showCityHistory;renderObserved();}else{Chart.defaults.plugins.legend.onClick.call(this,e,item,legend);}}},tooltip:{callbacks:{title:items=>LIVE_WATER.stamp(items[0].parsed.x)}},riverAnnotations:{markers,refs:referenceLines,now}}}});
 }
 async function updateObservations(){
  if(observationsBusy)return;observationsBusy=true;
  try{
- const now=Date.now(),start=now-86400000,end=now+86400000;
+ const now=Date.now(),start=now-48*3600000,end=now+86400000;
  const [water,prediction,hilo]=await Promise.all([LIVE_WATER.get(now),json(tideUrl(start,end,'h')).then(j=>tideRows(j,NAVD_OFFSET)).catch(()=>[]),json(tideUrl(start,end,'hilo')).then(j=>tideRows(j,NAVD_OFFSET)).catch(()=>[])]);
- for(const kind of ['city','noaa']){const d=LIVE_WATER.describe(water[kind],now,kind);$(kind+'-water').textContent=d.value;$(kind+'-water-time').textContent=d.detail;}
- observedSnapshot={now,predicted:prediction.filter(p=>p.x>=start&&p.x<=end),rows:water.noaa.filter(r=>r.time>=start&&r.time<=now),markers:hilo.filter(p=>p.x>=start&&p.x<=end)};
+ const d=LIVE_WATER.describe(water.noaa,now,'noaa');$('noaa-water').textContent=d.value;$('noaa-water-time').textContent=d.detail;
+ observedSnapshot={now,predicted:prediction.filter(p=>p.x>=start&&p.x<=end),rows:water.noaa.filter(r=>r.time>=start&&r.time<=now),markers:hilo.filter(p=>p.x>=start&&p.x<=end),city:water.city.filter(r=>r.time>=start&&r.time<=now)};
  if(typeof Chart==='undefined'){$('water-chart-status').textContent='Chart library unavailable.';return;}
  renderObserved();
  }finally{observationsBusy=false;}
@@ -213,7 +217,7 @@ function renderCharts(w,t,extremes){
   const windColors=data.winds.map(p=>p.y===null?'transparent':p.y<=4?'#2ecc71':p.y<=8?'#f1c40f':'#e74c3c');
   const windMax=Math.max(20,Math.ceil(Math.max(0,...data.winds.map(p=>p.y??0))/5)*5);
   const chart=new Chart(canvas,{type:'bar',plugins:[riverAnnotations],data:{datasets:[
-    {label:'Predicted tide (ft MLLW)',data:data.tides,type:'line',borderColor:'#3498db',backgroundColor:'rgba(52,152,219,.25)',fill:true,tension:.3,yAxisID:'yTide',pointRadius:0,spanGaps:false,order:0},
+    {label:'Predicted tide (ft MLLW)',data:data.tides,type:'line',borderColor:'#3498db',backgroundColor:'rgba(52,152,219,.12)',fill:true,tension:.3,yAxisID:'yTide',pointRadius:0,spanGaps:false,order:0},
     {label:'Wind (mph)',data:data.winds,backgroundColor:windColors,yAxisID:'yWind',barPercentage:.78,order:1}]},
    options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{type:'linear',min,max,grid:{display:false},ticks:{maxTicksLimit:10,callback:v=>hourFmt.format(v),font:{size:10}}},
     yTide:{type:'linear',position:'left',suggestedMin:-1,suggestedMax:Math.max(4,...markers.map(p=>p.y+.4)),title:{display:true,text:'Predicted tide (ft MLLW)'}},
